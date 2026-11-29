@@ -2218,28 +2218,86 @@ void Sounding::calc_virtual_temperatures() {
 }
 
 void Sounding::calc_wet_bulb_temperature() {
+    double cp_d = 1004.6662184201462;
+    double cp_v = 1860.078011865639;
+    double cp_l = 4219.4;
     for (int i = 0; i < interpolated_height.size(); i++) {
-        double T = interpolated_temperature[i] - 273.15;
-        double rh = interpolated_relative_humidity[i];
+        double q = interpolated_specific_humidity[i];
+        double cpm = cp_d + q * (cp_v - cp_d);
+        double R_m = R_d + interpolated_specific_humidity[i] * (R_v - R_d);
+        double moist_heat_ratio = (cpm / R_m);
+        double spec_heat_diff = cp_l - cp_v;
+        double a = moist_heat_ratio + spec_heat_diff / R_v;
+        double b = (-(L_v + spec_heat_diff * T0) / (R_v * interpolated_temperature[i]));
+        double c = b / a;
 
-        double term1 = T * std::atan(0.151977 * std::pow(rh + 8.313659, 0.5));
-        double term2 = std::atan(T+rh);
-        double term3 = std::atan(rh - 1.676331);
-        double term4 = 0.00391838 * std::pow(rh, 1.5) * std::atan(0.023101 * rh);
+        double w_minus1 = Helper_Funcs::lambert_w_b1(std::pow(interpolated_relative_humidity[i],(1 / a))
+            * c * std::exp(c));
 
-        interpolated_wet_bulb_temperature.push_back(term1 + term2 - term3 + term4 - 4.686035);
+        double t_lcl = c / w_minus1 * interpolated_temperature[i];
+        double p_lcl = interpolated_pressure[i] * std::pow((t_lcl / interpolated_pressure[i]), moist_heat_ratio);
+        int j = 0;
+        while (interpolated_pressure[j] < p_lcl) {
+            j++;
+        }
+        double cur_p = 0.0;
+        double cur_t = 0.0;
+        if (interpolated_pressure[j] > p_lcl) {
+            double term1 = R_d * (interpolated_virtual_temperature[j-1] + (q * 0.61 + 1) *  t_lcl) / (2.0 * g);
+            double height_diff = term1 * std::log(interpolated_temperature[j-1] / p_lcl);
+            double rate = calc_moist_lapse_rate(t_lcl, p_lcl) / 1000.0;
+            cur_t = t_lcl - height_diff * rate;
+            cur_p = interpolated_pressure[j-1];
+        } else {
+            cur_t = t_lcl;
+            cur_p = p_lcl;
+        }
+        while (j > i) {
+            double rate = calc_moist_lapse_rate(cur_t, cur_p) / 1000.0;
+            cur_t = cur_t - (interpolated_height[j] - interpolated_height[j-1]) * rate;
+            cur_p = interpolated_pressure[j-1];
+        }
+        interpolated_wet_bulb_temperature.push_back(cur_t);
+
     }
 
     for (int i = 0; i < height.size(); i++) {
-        double T = temperature[i] - 273.15;
-        double rh = relative_humidity[i];
+        double q = specific_humidity[i];
+        double cpm = cp_d + q * (cp_v - cp_d);
+        double R_m = R_d + specific_humidity[i] * (R_v - R_d);
+        double moist_heat_ratio = (cpm / R_m);
+        double spec_heat_diff = cp_l - cp_v;
+        double a = moist_heat_ratio + spec_heat_diff / R_v;
+        double b = (-(L_v + spec_heat_diff * T0) / (R_v * temperature[i]));
+        double c = b / a;
 
-        double term1 = T * std::atan(0.151977 * std::pow(rh + 8.313659, 0.5));
-        double term2 = std::atan(T+rh);
-        double term3 = std::atan(rh - 1.676331);
-        double term4 = 0.00391838 * std::pow(rh, 1.5) * std::atan(0.023101 * rh);
+        double w_minus1 = Helper_Funcs::lambert_w_b1(std::pow(relative_humidity[i],(1 / a))
+            * c * std::exp(c));
 
-        wet_bulb_temperature.push_back(term1 + term2 - term3 + term4 - 4.686035);
+        double t_lcl = c / w_minus1 * temperature[i];
+        double p_lcl = pressure[i] * std::pow((t_lcl / pressure[i]), moist_heat_ratio);
+        int j = 0;
+        while (pressure[j] < p_lcl) {
+            j++;
+        }
+        double cur_p = 0.0;
+        double cur_t = 0.0;
+        if (pressure[j] > p_lcl) {
+            double term1 = R_d * (virtual_temperature[j-1] + (q * 0.61 + 1) *  t_lcl) / (2.0 * g);
+            double height_diff = term1 * std::log(temperature[j-1] / p_lcl);
+            double rate = calc_moist_lapse_rate(t_lcl, p_lcl) / 1000.0;
+            cur_t = t_lcl - height_diff * rate;
+            cur_p = pressure[j-1];
+        } else {
+            cur_t = t_lcl;
+            cur_p = p_lcl;
+        }
+        while (j > i) {
+            double rate = calc_moist_lapse_rate(cur_t, cur_p) / 1000.0;
+            cur_t = cur_t - (height[j] - height[j-1]) * rate;
+            cur_p = pressure[j-1];
+        }
+        wet_bulb_temperature.push_back(cur_t);
     }
 }
 

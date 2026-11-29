@@ -33,6 +33,7 @@ int main()
     
     Sounding s = Sounding(file, true, true, 100, false);
     std::cout << s.get_mu_lfc() << std::endl;
+    Helper_Funcs::printVector(s.get_wet_bulb_temperature());
 
     auto stop = std::chrono::high_resolution_clock::now();
     auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(stop - start);

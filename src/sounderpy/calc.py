@@ -359,7 +359,7 @@ class sounding_params:
         intrp['uINTRP'] = s.get_wind_u_vector()
         intrp['vINTRP'] = s.get_wind_v_vector()
         intrp['zINTRP'] = s.get_height()
-        intrp['wbINTRP'] = mpcalc.wet_bulb_temperature(intrp['pINTRP']*units.hPa, intrp['tINTRP']*units.degC, intrp['tdINTRP']*units.degC)
+        intrp['wbINTRP'] = s.get_wet_bulb_temperature_interpolated()
 
     
         #This whole section is really ugly, but computing like 150+ parcel traces seems needless expensive.
