@@ -251,7 +251,7 @@ public:
         if(interpolated_height[i] != min_height) {
             double height_diff = interpolated_height[i] - min_height;
             double height_prop = height_diff / (interpolated_height[i] - interpolated_height[i-1]);
-            bottom_temp = interpolated_temperature[i-1] + lapse_rate[i-1] * (height_prop / 1000.0);
+            bottom_temp = interpolated_temperature[i-1] + (interpolated_temperature[i] - interpolated_temperature[i-1]) * (height_prop / 100.0);
         } else {
             bottom_temp = interpolated_temperature[i];
         }
@@ -264,7 +264,7 @@ public:
         } else {
             double height_diff = interpolated_height[i] - min_height;
             double height_prop = height_diff / (interpolated_height[i] - interpolated_height[i-1]);
-            top_temp = interpolated_temperature[i-1] + lapse_rate[i-1] * (height_prop / 1000.0);
+            top_temp = interpolated_temperature[i-1] + (interpolated_temperature[i] - interpolated_temperature[i-1]) * (height_prop / 100.0);
         }
         return (bottom_temp - top_temp) / ((max_height - min_height) / 1000.0);
     }
