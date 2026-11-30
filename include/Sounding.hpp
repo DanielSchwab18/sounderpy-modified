@@ -1606,6 +1606,14 @@ public:
         return dcin;
     }
 
+    std::vector<double> get_temp_advection() {
+        return temp_advection;
+    }
+
+    std::vector<double> get_temp_advection_pressure_bounds() {
+        return temp_advection_pressure_bounds;
+    }
+
 private:
     double L_v = 2501000.0;
     //Latent heat of vaporization, using the value suggested in Peters et al 2023. Units are J/kg
@@ -1822,6 +1830,9 @@ private:
     std::vector<double> cape3_vector;
     std::vector<double> cin_vector;
 
+    std::vector<double> temp_advection;
+    std::vector<double> temp_advection_pressure_bounds;
+
 
     int resolution;
     bool needs_interpolation;
@@ -1936,6 +1947,8 @@ private:
     void calc_streamwise_vorticity_percent();
 
     void calc_dcape_and_cin();
+
+    void calc_temp_advection();
 };
 
 Sounding::Sounding(std::vector<double> pressure_, std::vector<double> temperature_, std::vector<double> dewpoint_,
@@ -4213,5 +4226,28 @@ void Sounding::calc_dcape_and_cin() {
     std::tuple<double, double, double, double, double, double, double> out = calc_cape_and_cin(parcel_buoyancy);
     dcape = std::get<0>(out);
     dcin = std::get<3>(out);
+}
+
+void Sounding::calc_temp_advection() {
+    std::vector<int> pressure_indices;
+    double target_pressure = interpolated_pressure[0] - 10000.0;
+    temp_advection_pressure_bounds.push_back(interpolated_pressure[0]);
+    pressure_indices.push_back(0);
+    int i = 0;
+    while (interpolated_pressure[i] >= (int(interpolated_pressure[0]) % 10000) - 500) {
+        if (interpolated_pressure[i+1] < target_pressure) {
+            double p1 = interpolated_pressure[i+1];
+            double p2 = interpolated_pressure[i];
+            if (abs(p1 - target_pressure) < abs(p2-target_pressure)) {
+                pressure_indices.push_back(i+1);
+                temp_advection_pressure_bounds.push_back(interpolated_pressure[i+1]);
+            } else {
+                pressure_indices.push_back(i);
+                temp_advection_pressure_bounds.push_back(interpolated_pressure[i]);
+            }
+            target_pressure -= 10000.0;
+        }
+        i++;
+    }
 
 }
