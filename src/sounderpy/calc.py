@@ -274,10 +274,10 @@ class sounding_params:
         except:
             thermo['ml_ncape'] = 0
         
-        thermo['dcape'] = np.float64('nan')
-        thermo['dcin'] = np.float64('nan')
-        thermo['dparcel_p'] = None
-        thermo['dparcel_T'] = None
+        thermo['dcape'] = s.get_dcape()
+        thermo['dcin'] = s.get_dcin()
+        thermo['dparcel_p'] = np.ma.asarray(s.get_dcape_pressure())
+        thermo['dparcel_T'] = np.ma.asarray(s.get_dcape_temp(True))
         thermo['cape_profile'] = np.ma.asarray(s.get_cape_vector())
         thermo['cin_profile'] = np.ma.asarray(s.get_cin_vector())
         thermo['3cape_profile'] = np.ma.asarray(s.get_3cape_vector())
@@ -294,7 +294,6 @@ class sounding_params:
         thermo['ml_ecape'] = s.get_mlecape()
         thermo['mu_ecape'] = s.get_muecape()
 
-        #print(thermo['mu_ecape'])
     
         kinem['eil'] = (s.get_base_eil_p() / 100.0, s.get_top_eil_p() / 100.0) 
         kinem['eil_z'] = (s.get_base_eil_z(), s.get_top_eil_z())
@@ -381,8 +380,6 @@ class sounding_params:
         intrp['3cape_profileINTRP'] = interpolate(thermo['3cape_profile'], intrp['zINTRP'], 100.0)
 
         general['wet_bulb'] = np.ma.asarray(s.get_wet_bulb_temperature()) - 273.15
-        print(mpcalc.wet_bulb_temperature(p, T, Td))
-        print(general['wet_bulb'])
         general['elevation'] = intrp['zINTRP'][0]
 
         hgt_lvls = {}

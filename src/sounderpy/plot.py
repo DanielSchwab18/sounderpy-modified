@@ -569,10 +569,8 @@ def __full_sounding(clean_data, color_blind, dark_mode, storm_motion, special_pa
 
             
     # ADD DOWNDRAFT PARCEL TRACE
-    # Add nullcheck since downdraft not in C++ code
-    if((thermo['dparcel_p'] != None) and (thermo['dparcel_T'] != None)):
-        skew.plot(thermo['dparcel_p'], thermo['dparcel_T'], linestyle='--',linewidth=0.75, color='purple', 
-                alpha=0.8, label='DWNDRFT PARCEL')
+    skew.plot(thermo['dparcel_p'], thermo['dparcel_T'], linestyle='--',linewidth=0.75, color='purple', 
+            alpha=0.8, label='DWNDRFT PARCEL')
     
     
     #################################################################

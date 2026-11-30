@@ -32,8 +32,9 @@ int main()
     std::string file = "case 3.txt";
     
     Sounding s = Sounding(file, true, true, 100, false);
-    std::cout << s.get_pwat() << std::endl;
-    Helper_Funcs::printVector(s.get_wet_bulb_temperature_interpolated());
+    std::cout << s.get_dcape() << std::endl;
+    std::cout << s.get_dcin() << std::endl;
+
 
     auto stop = std::chrono::high_resolution_clock::now();
     auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(stop - start);

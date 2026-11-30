@@ -6,6 +6,7 @@
 #include <vector>
 #include <sstream>
 #include <cmath>
+#include <deque>
 #include <utility>
 #include "Helper_Funcs.hpp"
 
@@ -1582,6 +1583,29 @@ public:
         return interpolated_wind_v;
     }
 
+    std::vector<double> get_dcape_temp(bool needs_celsius = false) {
+        if (needs_celsius) {
+            std::vector<double> cur;
+            for (int i = 0; i < dcape_parcel_temp.size(); i++) {
+                cur.push_back(dcape_parcel_temp[i] - 273.15);
+            }
+            return cur;
+        }
+        return dcape_parcel_temp;
+    }
+
+    std::vector<double> get_dcape_pressure() {
+        return dcape_parcel_pressure;
+    }
+
+    double get_dcape() {
+        return dcape;
+    }
+
+    double get_dcin() {
+        return dcin;
+    }
+
 private:
     double L_v = 2501000.0;
     //Latent heat of vaporization, using the value suggested in Peters et al 2023. Units are J/kg
@@ -1704,6 +1728,9 @@ private:
     double mu_lcl;
     double mu_e_lcl;
 
+    double dcape;
+    double dcin;
+
     double eil_base_p;
     double eil_base_z;
     double eil_top_p;
@@ -1787,6 +1814,9 @@ private:
     std::vector<double> mu_entrainment_density_temp;
     std::vector<double> ml_entrainment_density_temp;
     std::vector<double> sb_entrainment_density_temp;
+
+    std::vector<double> dcape_parcel_temp;
+    std::vector<double> dcape_parcel_pressure;
 
     std::vector<double> cape_vector;
     std::vector<double> cape3_vector;
@@ -1904,6 +1934,8 @@ private:
     void calc_horizontal_vorticity();
 
     void calc_streamwise_vorticity_percent();
+
+    void calc_dcape_and_cin();
 };
 
 Sounding::Sounding(std::vector<double> pressure_, std::vector<double> temperature_, std::vector<double> dewpoint_,
@@ -2166,6 +2198,7 @@ void Sounding::main_calc() {
 
     calc_horizontal_vorticity();
     calc_streamwise_vorticity_percent();
+    calc_dcape_and_cin();
 }
 
 Sounding::~Sounding() {
@@ -2298,7 +2331,8 @@ void Sounding::calc_wet_bulb_temperature() {
         if (k == -1 && cur_t <= 273.15) {
             k = i;
         }
-        if (interpolated_wet_bulb_temperature[i] >= interpolated_temperature[i] * 1.01) {
+        if (interpolated_wet_bulb_temperature[i] >= interpolated_temperature[i] + 0.2) {
+            i++;
             while (i < interpolated_height.size()) {
                 interpolated_wet_bulb_temperature.push_back(interpolated_temperature[i]);
                 i++;
@@ -2345,7 +2379,8 @@ void Sounding::calc_wet_bulb_temperature() {
             j--;
         }
         wet_bulb_temperature.push_back(cur_t);
-        if (wet_bulb_temperature[i] >= temperature[i] * 1.01) {
+        if (wet_bulb_temperature[i] >= temperature[i] + 0.2) {
+            i++;
             while (i < height.size()) {
                 wet_bulb_temperature.push_back(temperature[i]);
                 i++;
@@ -4136,4 +4171,47 @@ void Sounding::calc_streamwise_vorticity_percent() {
         double frac = interpolated_storm_relative_streamwise_vorticity[i] / interpolated_horizontal_vorticity[i];
         interpolated_streamwise_vorticity_percent.push_back(frac * 100.0);
     }
+}
+
+void Sounding::calc_dcape_and_cin() {
+    int i = 0;
+    int start_index = 0;
+
+    while (interpolated_pressure[i] > 70000) {
+        i++;
+    }
+    double min_theta_e = interpolated_equivalent_potential_temperature[i];
+    start_index = i;
+    i--;
+    while (interpolated_pressure[i] >= 50000) {
+        if (interpolated_equivalent_potential_temperature[i] < min_theta_e) {
+            start_index = i;
+            min_theta_e = interpolated_equivalent_potential_temperature[i];
+        }
+        i++;
+    }
+    double start_wb = interpolated_wet_bulb_temperature[start_index];
+
+    std::deque<double> cur_temp;
+    cur_temp.push_front(start_wb);
+    for (i = start_index; i > 0; i--) {
+        double cur_lapse = calc_moist_lapse_rate(cur_temp[0], interpolated_pressure[i]);
+        double delta_T = cur_lapse * (interpolated_height[i] - interpolated_height[i-1]);
+        cur_temp.push_front(cur_temp[0] + delta_T);
+    }
+
+    std::vector<double> parcel_buoyancy;
+    for (i = 0; i < cur_temp.size(); i++) {
+        double cur_parcel_q = compute_mixing_ratio_saturation_linear_combo(cur_temp[i], interpolated_pressure[i]);
+        double cur_environment_q = compute_mixing_ratio_saturation_linear_combo(dewpoint[i], interpolated_pressure[i]);
+        double cur_parcel_virtual_temp = cur_temp[i] * (1 + 0.61 * cur_parcel_q);
+        double cur_environement_virtual_temp = temperature[i] * (1 + 0.61 * cur_environment_q);
+        parcel_buoyancy.push_back(-1 * g * (cur_parcel_virtual_temp - cur_environement_virtual_temp) / cur_environement_virtual_temp);
+        dcape_parcel_temp.push_back(cur_temp[i]);
+        dcape_parcel_pressure.push_back(interpolated_pressure[i]);
+    }
+    std::tuple<double, double, double, double, double, double, double> out = calc_cape_and_cin(parcel_buoyancy);
+    dcape = std::get<0>(out);
+    dcin = std::get<3>(out);
+
 }

@@ -56,6 +56,11 @@ PYBIND11_MODULE(bindings, m) {
         .def("get_sb_entrainment_parcel_temp", &Sounding::get_sb_entrainment_parcel_temp,
             py::arg("needs_celsius") = false)
 
+        .def("get_dcape_temp", &Sounding::get_dcape_temp, py::arg("needs_celsius") = false)
+        .def("get_dcape_pressure", &Sounding::get_dcape_pressure)
+        .def("get_dcape", &Sounding::get_dcape)
+        .def("get_dcin", &Sounding::get_dcin)
+
         //stp
         .def("get_stp", &Sounding::compute_stp)
         .def("get_scp", &Sounding::compute_scp)
