@@ -195,6 +195,11 @@ PYBIND11_MODULE(bindings, m) {
         .def("get_sfc_pressure", &Sounding::get_sfc_pressure)
         .def("get_wind_u_vector", &Sounding::get_wind_u_vector)
         .def("get_wind_v_vector", &Sounding::get_wind_v_vector)
+        .def("get_freezing_point_z", &Sounding::get_freezing_point_z)
+        .def("get_freezing_point_p", &Sounding::get_freezing_point_p)
+        .def("get_wet_bulb_freezing_point_z", &Sounding::get_wet_bulb_freezing_point_z)
+        .def("get_wet_bulb_freezing_point_p", &Sounding::get_wet_bulb_freezing_point_p)
+        .def("get_pwat", &Sounding::get_pwat)
 
         //EIL
         .def("get_base_eil_p", &Sounding::get_base_eil_p)

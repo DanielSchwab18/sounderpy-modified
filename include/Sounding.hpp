@@ -633,6 +633,10 @@ public:
         return std::pow(std::pow(u_diff,2) + std::pow(v_diff,2), 0.5);
     }
 
+    double get_pwat() {
+        return pwat;
+    }
+
     [[nodiscard]] double get_mucape() const {
         return mu_cape;
     }
@@ -1461,6 +1465,22 @@ public:
         return numerator / (double) 160000;
     }
 
+    double get_wet_bulb_freezing_point_z() {
+        return wet_bulb_freezing_point_z;
+    }
+
+    double get_wet_bulb_freezing_point_p() {
+        return wet_bulb_freezing_point_p;
+    }
+
+    double get_freezing_point_z() {
+        return freezing_point_z;
+    }
+
+    double get_freezing_point_p() {
+        return freezing_point_p;
+    }
+
     std::vector<double> get_temperature() {
         return temperature;
     }
@@ -1577,6 +1597,8 @@ private:
     double epsilon = R_d / R_v; //epsilon value. Unitless.
     double kappa = R_d / c_p;
 
+    double rho_l = 999.97495;
+
     int interpolated_size;
     int size;
 
@@ -1687,6 +1709,12 @@ private:
     double eil_top_p;
     double eil_top_z;
 
+    double wet_bulb_freezing_point_z;
+    double wet_bulb_freezing_point_p;
+    double freezing_point_p;
+    double freezing_point_z;
+    double pwat;
+
     std::vector<double> pressure;
     std::vector<double> temperature;
     std::vector<double> dewpoint;
@@ -1776,6 +1804,8 @@ private:
     void calc_relative_humidity();
 
     void interpolate_temperature();
+
+    void compute_freezing_point();
 
     void interpolate_pressure();
 
@@ -1868,6 +1898,8 @@ private:
     void calc_virtual_temperatures();
 
     void calc_wet_bulb_temperature();
+
+    void calc_pwat();
 
     void calc_horizontal_vorticity();
 
@@ -1979,10 +2011,12 @@ void Sounding::main_calc() {
         interpolated_dewpoint = dewpoint;
     }
 
+    compute_freezing_point();
     calc_interpolated_mixing_ratios();
     calc_interpolated_virtual_temperatures();
     calc_virtual_temperatures();
     calc_wet_bulb_temperature();
+    calc_pwat();
 
     calc_potential_temperature();
     calc_equivalent_potential_temperature();
@@ -2221,6 +2255,8 @@ void Sounding::calc_wet_bulb_temperature() {
     double cp_d = 1004.6662184201462;
     double cp_v = 1860.078011865639;
     double cp_l = 4219.4;
+    int k = -1;
+
     for (int i = 0; i < interpolated_height.size(); i++) {
         double q = interpolated_specific_humidity[i];
         double cpm = cp_d + q * (cp_v - cp_d);
@@ -2231,34 +2267,44 @@ void Sounding::calc_wet_bulb_temperature() {
         double b = (-(L_v + spec_heat_diff * T0) / (R_v * interpolated_temperature[i]));
         double c = b / a;
 
-        double w_minus1 = Helper_Funcs::lambert_w_b1(std::pow(interpolated_relative_humidity[i],(1 / a))
+        double w_minus1 = Helper_Funcs::lambert_w_b1(std::pow((interpolated_relative_humidity[i] / 100.0),(1 / a))
             * c * std::exp(c));
 
         double t_lcl = c / w_minus1 * interpolated_temperature[i];
-        double p_lcl = interpolated_pressure[i] * std::pow((t_lcl / interpolated_pressure[i]), moist_heat_ratio);
+        double p_lcl = interpolated_pressure[i] * std::pow((t_lcl / interpolated_temperature[i]), moist_heat_ratio);
         int j = 0;
-        while (interpolated_pressure[j] < p_lcl) {
+        while (interpolated_pressure[j] > p_lcl) {
             j++;
         }
         double cur_p = 0.0;
         double cur_t = 0.0;
-        if (interpolated_pressure[j] > p_lcl) {
+        if (interpolated_pressure[j] < p_lcl) {
             double term1 = R_d * (interpolated_virtual_temperature[j-1] + (q * 0.61 + 1) *  t_lcl) / (2.0 * g);
-            double height_diff = term1 * std::log(interpolated_temperature[j-1] / p_lcl);
-            double rate = calc_moist_lapse_rate(t_lcl, p_lcl) / 1000.0;
-            cur_t = t_lcl - height_diff * rate;
+            double height_diff = term1 * std::log(interpolated_pressure[j-1] / p_lcl);
+            double rate = calc_moist_lapse_rate(t_lcl, p_lcl);
+            cur_t = t_lcl + height_diff * rate;
             cur_p = interpolated_pressure[j-1];
         } else {
             cur_t = t_lcl;
             cur_p = p_lcl;
         }
         while (j > i) {
-            double rate = calc_moist_lapse_rate(cur_t, cur_p) / 1000.0;
-            cur_t = cur_t - (interpolated_height[j] - interpolated_height[j-1]) * rate;
+            double rate = calc_moist_lapse_rate(cur_t, cur_p);
+            cur_t = cur_t + (interpolated_height[j] - interpolated_height[j-1]) * rate;
             cur_p = interpolated_pressure[j-1];
+            j--;
         }
         interpolated_wet_bulb_temperature.push_back(cur_t);
-
+        if (k == -1 && cur_t <= 273.15) {
+            k = i;
+        }
+        if (interpolated_wet_bulb_temperature[i] >= interpolated_temperature[i] * 1.01) {
+            while (i < interpolated_height.size()) {
+                interpolated_wet_bulb_temperature.push_back(interpolated_temperature[i]);
+                i++;
+            }
+            break;
+        }
     }
 
     for (int i = 0; i < height.size(); i++) {
@@ -2271,34 +2317,59 @@ void Sounding::calc_wet_bulb_temperature() {
         double b = (-(L_v + spec_heat_diff * T0) / (R_v * temperature[i]));
         double c = b / a;
 
-        double w_minus1 = Helper_Funcs::lambert_w_b1(std::pow(relative_humidity[i],(1 / a))
+        double w_minus1 = Helper_Funcs::lambert_w_b1(std::pow((relative_humidity[i] / 100.0),(1 / a))
             * c * std::exp(c));
 
         double t_lcl = c / w_minus1 * temperature[i];
-        double p_lcl = pressure[i] * std::pow((t_lcl / pressure[i]), moist_heat_ratio);
+        double p_lcl = pressure[i] * std::pow((t_lcl / temperature[i]), moist_heat_ratio);
         int j = 0;
-        while (pressure[j] < p_lcl) {
+        while (pressure[j] > p_lcl) {
             j++;
         }
         double cur_p = 0.0;
         double cur_t = 0.0;
-        if (pressure[j] > p_lcl) {
+        if (pressure[j] < p_lcl) {
             double term1 = R_d * (virtual_temperature[j-1] + (q * 0.61 + 1) *  t_lcl) / (2.0 * g);
-            double height_diff = term1 * std::log(temperature[j-1] / p_lcl);
-            double rate = calc_moist_lapse_rate(t_lcl, p_lcl) / 1000.0;
-            cur_t = t_lcl - height_diff * rate;
+            double height_diff = term1 * std::log(pressure[j-1] / p_lcl);
+            double rate = calc_moist_lapse_rate(t_lcl, p_lcl);
+            cur_t = t_lcl + height_diff * rate;
             cur_p = pressure[j-1];
         } else {
             cur_t = t_lcl;
             cur_p = p_lcl;
         }
         while (j > i) {
-            double rate = calc_moist_lapse_rate(cur_t, cur_p) / 1000.0;
-            cur_t = cur_t - (height[j] - height[j-1]) * rate;
+            double rate = calc_moist_lapse_rate(cur_t, cur_p);
+            cur_t = cur_t + (height[j] - height[j-1]) * rate;
             cur_p = pressure[j-1];
+            j--;
         }
         wet_bulb_temperature.push_back(cur_t);
+        if (wet_bulb_temperature[i] >= temperature[i] * 1.01) {
+            while (i < height.size()) {
+                wet_bulb_temperature.push_back(temperature[i]);
+                i++;
+            }
+            break;
+        }
     }
+
+    double relevant_wet_bulb_lapse_rate = (interpolated_wet_bulb_temperature[k] - interpolated_wet_bulb_temperature[k-1])
+        / (interpolated_height[k] - interpolated_height[k-1]);
+    double height_diff = (interpolated_wet_bulb_temperature[k] - 273.15) / relevant_wet_bulb_lapse_rate;
+    wet_bulb_freezing_point_z = interpolated_height[k] + height_diff;
+    double virtual_temp_avg = (interpolated_wet_bulb_temperature[k] * (1 + 0.61 * interpolated_specific_humidity[k]) +
+        (273.15 * (1 + 0.61 * interpolated_specific_humidity[k]))) / 2.0;
+    double term1 = height_diff * g / (R_d * virtual_temp_avg);
+    wet_bulb_freezing_point_p = interpolated_pressure[k] * std::exp(term1);
+}
+
+void Sounding::calc_pwat() {
+    for (int i = 1; i < interpolated_height.size(); i++) {
+        double cur_mixing_ratio = (interpolated_mixing_ratio[i-1] + interpolated_mixing_ratio[i]) / 2.0;
+        pwat += (interpolated_pressure[i-1] - interpolated_pressure[i]) * cur_mixing_ratio;
+    }
+    pwat *= 1 / (g * rho_l);
 }
 
 void Sounding::interpolate_temperature() {
@@ -2306,6 +2377,7 @@ void Sounding::interpolate_temperature() {
     if (std::fmod(height[height.size() - 1], resolution) == 0.0) {
         height[height.size() - 1] += 1.0;
     }
+    int j = -1;
     for (int i = 0; i < interpolated_height.size(); i++) {
         if (interpolated_height[i] < height[cur_height_index]) {
             double delta_z = height[cur_height_index] - interpolated_height[i];
@@ -2316,6 +2388,19 @@ void Sounding::interpolate_temperature() {
             i--;
         }
     }
+}
+
+void Sounding::compute_freezing_point() {
+    int j = 0;
+    while (interpolated_temperature[j] > 273.15) {
+        j++;
+    }
+    double height_diff = (interpolated_temperature[j]-273.15) / (lapse_rate[j-1]);
+    freezing_point_z = interpolated_height[j] + height_diff;
+    double virtual_temp_avg = (interpolated_temperature[j] * (1 + 0.61 * interpolated_specific_humidity[j]) +
+        273.15 * (1 + 0.61 * interpolated_specific_humidity[j])) / 2.0;
+    double term1 = height_diff * g / (R_d * virtual_temp_avg);
+    freezing_point_p = interpolated_pressure[j] * std::exp(term1);
 }
 
 void Sounding::interpolate_dewpoint() {

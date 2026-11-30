@@ -193,11 +193,12 @@ class sounding_params:
         general['w_3_6000'] = s.get_w(3000, 6000) * 1000.0
         general['w_6_9000'] = s.get_w(6000, 9000) * 1000.0 
     
-        general['wb_frz_pt_z'] = np.float64('nan') * units.m
-        general['wb_frz_pt_p'] = np.float64('nan') * units.m
-        general['frz_pt_z'] = np.float64('nan') * units.m
-        general['frz_pt_p'] = np.float64('nan') * units.m
-        general['pwat'] = np.float64('nan')
+        general['wb_frz_pt_z'] = s.get_wet_bulb_freezing_point_z() * units.m
+        general['wb_frz_pt_p'] = s.get_wet_bulb_freezing_point_p() * units.hPa
+        general['frz_pt_z'] = s.get_freezing_point_z() * units.m
+        general['frz_pt_p'] = s.get_freezing_point_p() * units.hPa
+        general['pwat'] = np.round((s.get_pwat() * units.m).to('in').m,3)
+        
     
         general['sfc_pressure'] = s.get_sfc_pressure() * units.hPa
         general['rel_humidity'] = s.get_relative_humidity()
@@ -359,7 +360,7 @@ class sounding_params:
         intrp['uINTRP'] = s.get_wind_u_vector()
         intrp['vINTRP'] = s.get_wind_v_vector()
         intrp['zINTRP'] = s.get_height()
-        intrp['wbINTRP'] = s.get_wet_bulb_temperature_interpolated()
+        intrp['wbINTRP'] = np.ma.asarray(s.get_wet_bulb_temperature_interpolated()) - 273.15
 
     
         #This whole section is really ugly, but computing like 150+ parcel traces seems needless expensive.
@@ -379,8 +380,10 @@ class sounding_params:
         intrp['cin_profileINTRP'] = interpolate(thermo['cin_profile'], intrp['zINTRP'], 100.0)
         intrp['3cape_profileINTRP'] = interpolate(thermo['3cape_profile'], intrp['zINTRP'], 100.0)
 
-        general['wet_bulb'] = mpcalc.wet_bulb_temperature(p, T, Td)
-        general['elevation'] = 0
+        general['wet_bulb'] = np.ma.asarray(s.get_wet_bulb_temperature()) - 273.15
+        print(mpcalc.wet_bulb_temperature(p, T, Td))
+        print(general['wet_bulb'])
+        general['elevation'] = intrp['zINTRP'][0]
 
         hgt_lvls = {}
         hgt_var_list = ['h0', 'h05', 'h1', 'h15', 'h2', 'h25', 
