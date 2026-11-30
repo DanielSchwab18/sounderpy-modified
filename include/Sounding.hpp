@@ -2413,6 +2413,7 @@ void Sounding::calc_wet_bulb_temperature() {
 }
 
 void Sounding::calc_pwat() {
+    pwat = 0;
     for (int i = 1; i < interpolated_height.size(); i++) {
         double cur_mixing_ratio = (interpolated_mixing_ratio[i-1] + interpolated_mixing_ratio[i]) / 2.0;
         pwat += (interpolated_pressure[i-1] - interpolated_pressure[i]) * cur_mixing_ratio;
